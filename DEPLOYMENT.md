@@ -126,7 +126,7 @@ Aplikasi menyimpan unggahan ke disk `public` (`storage/app/public`). Jika platfo
 
 ### 5. Email
 
-Bawaan `MAIL_MAILER=log` — email tidak benar-benar terkirim, hanya dicatat ke log. Agar reset password dan verifikasi email berfungsi, isi kredensial SMTP dan set `NOTIFICATION_MAIL_ENABLED=true`.
+Bawaan `MAIL_MAILER=log` — email tidak benar-benar terkirim, hanya dicatat ke log. Agar email lupa kata sandi dan verifikasi email terkirim, isi pengaturan SMTP (contoh Gmail ada di `DOCKER.md`, bagian "Mengaktifkan email lupa kata sandi (Gmail)"). `NOTIFICATION_MAIL_ENABLED=true` hanya diperlukan bila notifikasi pesanan juga ingin dikirim lewat email.
 
 ---
 

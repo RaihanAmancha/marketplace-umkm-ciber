@@ -1,0 +1,12 @@
+{
+    "Reset Password Notification": "Atur Ulang Kata Sandi",
+    "You are receiving this email because we received a password reset request for your account.": "Anda menerima email ini karena kami menerima permintaan untuk mengatur ulang kata sandi akun Anda.",
+    "Reset Password": "Atur Ulang Kata Sandi",
+    "This password reset link will expire in :count minutes.": "Tautan ini hanya berlaku selama :count menit.",
+    "If you did not request a password reset, no further action is required.": "Jika Anda tidak merasa meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi Anda tidak akan berubah.",
+    "Hello!": "Halo!",
+    "Whoops!": "Mohon maaf!",
+    "Regards,": "Salam,",
+    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Jika tombol \":actionText\" tidak dapat diklik, salin dan tempel alamat berikut ke peramban (browser) Anda:",
+    "All rights reserved.": "Hak cipta dilindungi."
+}

@@ -70,6 +70,42 @@ Jalankan dari folder aplikasi (yang berisi `docker-compose.yml`).
 
 5. Buka **http://127.0.0.1:8000** di browser. Login memakai akun pengelola pada buku manual, lalu **segera ganti kata sandi kelima akun pengelola** (kata sandi awalnya `password`).
 
+## Mengaktifkan email lupa kata sandi (Gmail)
+
+Bawaannya `MAIL_MAILER=log`, sehingga email lupa kata sandi hanya dicatat di log dan tidak benar-benar terkirim. Untuk mengirim email sungguhan, gunakan akun Gmail khusus CIBER (bukan akun pribadi).
+
+1. Masuk ke akun Google CIBER, buka **Kelola Akun Google → Keamanan**, lalu aktifkan **Verifikasi 2 Langkah**.
+2. Masih di **Keamanan**, buka **Sandi aplikasi** (App passwords), buat sandi baru dengan nama `Website CIBER`, lalu salin 16 huruf yang muncul.
+3. Isi baris berikut di `.env` (ganti alamat Gmail dan sandi aplikasinya; tulis sandi tanpa spasi):
+
+   ```env
+   MAIL_MAILER=smtp
+   MAIL_HOST=smtp.gmail.com
+   MAIL_PORT=587
+   MAIL_USERNAME=akun.ciber@gmail.com
+   MAIL_PASSWORD=sandiaplikasi16huruf
+   MAIL_FROM_ADDRESS="akun.ciber@gmail.com"
+   ```
+
+   `MAIL_FROM_ADDRESS` harus sama dengan akun Gmail yang dipakai, karena Gmail tidak mengizinkan pengirim lain.
+
+4. Terapkan perubahan:
+
+   ```powershell
+   docker compose up -d --force-recreate app scheduler queue
+   ```
+
+5. Uji: buka halaman **Lupa kata sandi?** di halaman login, masukkan email akun yang terdaftar, lalu periksa kotak masuk (dan folder Spam).
+
+Catatan:
+
+- Isi email lupa kata sandi berbahasa Indonesia dan tautannya berlaku 60 menit.
+- `APP_URL` (atau `CIBER_APP_URL`) harus berisi alamat website yang sebenarnya, karena tautan di email dibuat dari alamat itu.
+- Akun Gmail biasa dibatasi sekitar 500 email per hari, cukup untuk keperluan lupa kata sandi.
+- Jika kata sandi akun Google diganti, sandi aplikasi ikut tidak berlaku. Buat sandi aplikasi baru dan perbarui `.env`.
+- `NOTIFICATION_MAIL_ENABLED=true` hanya diperlukan bila notifikasi pesanan juga ingin dikirim lewat email; email lupa kata sandi tidak memerlukannya.
+- Jangan memasukkan sandi aplikasi ke GitHub. Simpan hanya di `.env` di server.
+
 ## Pemakaian sehari-hari
 
 | Keperluan | Perintah |
