@@ -46,7 +46,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/katalog', [CatalogController::class, 'index'])->name('shop.catalog');
 Route::get('/produk/{product:slug}', [CatalogController::class, 'show'])->name('shop.products.show');
 Route::get('/kategori/{category:slug}', [CatalogController::class, 'category'])->name('shop.categories.show');
-Route::view('/offline', 'pwa.offline')->name('pwa.offline');
+Route::inertia('/offline', 'Pwa/Offline', ['title' => 'Offline'])->name('pwa.offline');
 
 /*
 |--------------------------------------------------------------------------

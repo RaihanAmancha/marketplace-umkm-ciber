@@ -9,16 +9,31 @@ use App\Models\Setting;
 use App\Services\FileStorageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class SettingController extends Controller
 {
     public function __construct(private readonly FileStorageService $files) {}
 
-    public function edit(): View
+    public function edit(): Response
     {
-        return view('admin.settings.edit', [
-            'settings' => Setting::query()->get()->keyBy('key'),
+        $settings = Setting::query()->get()->keyBy('key');
+        $qrisPath = $settings['payment.qris_image']->value ?? null;
+
+        return Inertia::render('Admin/Settings/Edit', [
+            'settings' => [
+                'site_name' => $settings['site.name']->value ?? 'CIBER Distribution Center',
+                'site_tagline' => $settings['site.tagline']->value ?? '',
+                'site_address' => $settings['site.address']->value ?? '',
+                'site_phone' => $settings['site.phone']->value ?? '',
+                'site_email' => $settings['site.email']->value ?? '',
+                'qris_merchant_name' => $settings['payment.qris_merchant_name']->value ?? 'CIBER Kota Depok',
+                'qris_image_url' => $qrisPath ? Storage::disk('public')->url($qrisPath) : null,
+                'platform_fee_percent' => $settings['payment.platform_fee_percent']->value ?? '5',
+                'invoice_ttl_hours' => $settings['payment.invoice_ttl_hours']->value ?? '24',
+            ],
         ]);
     }
 

@@ -12,7 +12,8 @@ use App\Repositories\Contracts\InventoryRepositoryInterface;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class InventoryController extends Controller
 {
@@ -21,28 +22,79 @@ class InventoryController extends Controller
         private readonly InventoryService $inventoryService,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $this->authorize('viewAny', Inventory::class);
 
-        return view('dc.inventories.index', [
-            'inventories' => $this->inventories->paginateByFilters(
-                search: $request->string('q')->toString() ?: null,
-                warehouseId: $request->integer('warehouse') ?: null,
-                lowStockOnly: $request->boolean('low_stock'),
-            ),
-            'warehouses' => Warehouse::query()->active()->orderBy('name')->get(),
-            'search' => $request->string('q')->toString(),
+        $search = $request->string('q')->toString();
+        $warehouseId = $request->integer('warehouse') ?: null;
+        $lowStock = $request->boolean('low_stock');
+
+        $inventories = $this->inventories->paginateByFilters(
+            search: $search !== '' ? $search : null,
+            warehouseId: $warehouseId,
+            lowStockOnly: $lowStock,
+        )->through(fn (Inventory $inventory): array => [
+            'id' => $inventory->id,
+            'product_name' => $inventory->product?->name ?? '-',
+            'product_sku' => $inventory->product?->sku,
+            'umkm_name' => $inventory->product?->umkmProfile?->business_name ?? '-',
+            'warehouse_name' => $inventory->warehouse?->name ?? '-',
+            'rack_location' => $inventory->rack_location,
+            'quantity' => (int) $inventory->quantity,
+            'safety_stock' => (int) $inventory->safety_stock,
+            'is_below_safety_stock' => $inventory->isBelowSafetyStock(),
+        ]);
+
+        return Inertia::render('Dc/Inventories/Index', [
+            'title' => 'Inventori Gudang',
+            'inventories' => $inventories,
+            'warehouses' => Warehouse::query()
+                ->active()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Warehouse $warehouse): array => [
+                    'id' => $warehouse->id,
+                    'name' => $warehouse->name,
+                ])->values()->all(),
+            'filters' => [
+                'q' => $search,
+                'warehouse' => $warehouseId ? (string) $warehouseId : '',
+                'low_stock' => $lowStock,
+            ],
         ]);
     }
 
-    public function adjustForm(Inventory $inventory): View
+    public function adjustForm(Inventory $inventory): Response
     {
         $this->authorize('adjust', $inventory);
 
         $inventory->load(['product', 'warehouse', 'stockMovements' => fn ($query) => $query->latest()->limit(10)]);
 
-        return view('dc.inventories.adjust', ['inventory' => $inventory]);
+        return Inertia::render('Dc/Inventories/Adjust', [
+            'title' => 'Penyesuaian Stok',
+            'inventory' => [
+                'id' => $inventory->id,
+                'product_name' => $inventory->product?->name ?? '-',
+                'warehouse_name' => $inventory->warehouse?->name ?? '-',
+                'quantity' => (int) $inventory->quantity,
+                'safety_stock' => (int) $inventory->safety_stock,
+                'rack_location' => $inventory->rack_location,
+                'stock_movements' => $inventory->stockMovements->map(fn ($movement): array => [
+                    'id' => $movement->id,
+                    'type' => [
+                        'value' => $movement->type->value,
+                        'label' => $movement->type->label(),
+                        'color' => $movement->type->color(),
+                    ],
+                    'created_at_formatted' => $movement->created_at?->translatedFormat('d M Y H:i') ?? '-',
+                    'reason' => $movement->reason,
+                    'quantity' => (int) $movement->quantity,
+                    'quantity_before' => (int) $movement->quantity_before,
+                    'quantity_after' => (int) $movement->quantity_after,
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function adjust(AdjustInventoryRequest $request, Inventory $inventory): RedirectResponse

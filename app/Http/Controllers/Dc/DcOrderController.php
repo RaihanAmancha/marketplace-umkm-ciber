@@ -14,7 +14,8 @@ use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use InvalidArgumentException;
 
 class DcOrderController extends Controller
@@ -24,23 +25,40 @@ class DcOrderController extends Controller
         private readonly OrderService $orderService,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $status = OrderStatus::tryFrom($request->string('status')->toString())
             ?? OrderStatus::Processing;
+        $search = $request->string('q')->toString();
 
-        return view('dc.orders.index', [
-            'orders' => $this->orders->paginateByFilters(
-                search: $request->string('q')->toString() ?: null,
-                status: $status,
-            ),
-            'statuses' => [OrderStatus::Processing, OrderStatus::Shipped, OrderStatus::Completed],
-            'activeStatus' => $status,
-            'search' => $request->string('q')->toString(),
+        $orders = $this->orders->paginateByFilters(
+            search: $search !== '' ? $search : null,
+            status: $status,
+        )->through(fn (Order $order): array => [
+            'id' => $order->id,
+            'uuid' => $order->uuid,
+            'order_number' => $order->order_number,
+            'recipient_name' => $order->recipient_name,
+            'shipping_method' => $order->shipping_method,
+            'total_quantity' => $order->totalQuantity(),
+            'total' => (float) $order->total,
+            'paid_at_formatted' => $order->paid_at?->translatedFormat('d M Y H:i') ?? '-',
+        ]);
+
+        return Inertia::render('Dc/Orders/Index', [
+            'title' => 'Pesanan (DC)',
+            'orders' => $orders,
+            'statuses' => collect([OrderStatus::Processing, OrderStatus::Shipped, OrderStatus::Completed])
+                ->map(fn (OrderStatus $case): array => [
+                    'value' => $case->value,
+                    'label' => $case->label(),
+                ])->values()->all(),
+            'activeStatus' => $status->value,
+            'search' => $search,
         ]);
     }
 
-    public function show(Order $order): View
+    public function show(Request $request, Order $order): Response
     {
         $this->authorize('view', $order);
 
@@ -51,15 +69,58 @@ class DcOrderController extends Controller
             'invoice',
             'payments',
             'outgoingGoods.warehouse',
+            'outgoingGoods.product',
             'distributionSchedule',
         ]);
 
-        return view('dc.orders.show', [
-            'order' => $order,
-            'schedules' => DistributionSchedule::query()
-                ->where('status', ScheduleStatus::Scheduled)
-                ->orderBy('scheduled_date')
-                ->get(),
+        $schedules = DistributionSchedule::query()
+            ->where('status', ScheduleStatus::Scheduled)
+            ->orderBy('scheduled_date')
+            ->get()
+            ->map(fn (DistributionSchedule $schedule): array => [
+                'id' => $schedule->id,
+                'code' => $schedule->code,
+                'scheduled_date_formatted' => $schedule->scheduled_date?->translatedFormat('d M Y') ?? '-',
+            ])->values()->all();
+
+        return Inertia::render('Dc/Orders/Show', [
+            'title' => 'Pesanan '.$order->order_number,
+            'order' => [
+                'id' => $order->id,
+                'uuid' => $order->uuid,
+                'order_number' => $order->order_number,
+                'user_name' => $order->user?->name ?? '-',
+                'created_at_formatted' => $order->created_at?->translatedFormat('d F Y H:i') ?? '-',
+                'status' => [
+                    'value' => $order->status->value,
+                    'label' => $order->status->label(),
+                    'color' => $order->status->color(),
+                ],
+                'shipping_method' => $order->shipping_method,
+                'recipient_name' => $order->recipient_name,
+                'recipient_phone' => $order->recipient_phone,
+                'shipping_address' => $order->shipping_address,
+                'total' => (float) $order->total,
+                'distribution_schedule_id' => $order->distribution_schedule_id,
+                'distribution_schedule_code' => $order->distributionSchedule?->code,
+                'can_ship' => $request->user()->can('ship', $order),
+                'can_complete' => $request->user()->can('complete', $order),
+                'items' => $order->items->map(fn ($item): array => [
+                    'id' => $item->id,
+                    'product_name' => $item->product_name,
+                    'product_sku' => $item->product_sku,
+                    'umkm_name' => $item->umkmProfile?->business_name ?? '-',
+                    'quantity' => (int) $item->quantity,
+                ])->values()->all(),
+                'outgoing_goods' => $order->outgoingGoods->map(fn ($outgoing): array => [
+                    'id' => $outgoing->id,
+                    'code' => $outgoing->code,
+                    'product_name' => $outgoing->product?->name ?? '-',
+                    'warehouse_name' => $outgoing->warehouse?->name ?? '-',
+                    'quantity' => (int) $outgoing->quantity,
+                ])->values()->all(),
+            ],
+            'schedules' => $schedules,
         ]);
     }
 

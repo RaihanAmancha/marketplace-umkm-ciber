@@ -12,7 +12,9 @@ use App\Repositories\Contracts\ProductRepositoryInterface;
 use App\Services\ProductVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class VerificationController extends Controller
 {
@@ -21,18 +23,35 @@ class VerificationController extends Controller
         private readonly ProductVerificationService $verificationService,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
-        return view('admin.verifications.index', [
-            'products' => $this->products->paginateByFilters(
-                search: $request->string('q')->toString() ?: null,
-                status: ProductStatus::WaitingVerification,
-            ),
-            'search' => $request->string('q')->toString(),
+        $search = $request->string('q')->toString();
+
+        $products = $this->products->paginateByFilters(
+            search: $search ?: null,
+            status: ProductStatus::WaitingVerification,
+        )->through(fn (Product $product): array => [
+            'id' => $product->id,
+            'uuid' => $product->uuid,
+            'name' => $product->name,
+            'sku' => $product->sku,
+            'primary_image_url' => $product->primaryImageUrl(),
+            'umkm_name' => $product->umkmProfile->business_name ?? '-',
+            'category_name' => $product->category->name ?? '-',
+            'price' => (float) $product->price,
+            'submitted_ago' => $product->updated_at->diffForHumans(),
+            'review_url' => route('admin.verifications.show', $product),
+        ]);
+
+        return Inertia::render('Admin/Verifications/Index', [
+            'products' => $products,
+            'filters' => [
+                'q' => $search,
+            ],
         ]);
     }
 
-    public function show(Product $product): View
+    public function show(Request $request, Product $product): Response
     {
         $product->load([
             'umkmProfile.user',
@@ -43,7 +62,63 @@ class VerificationController extends Controller
             'verifications.actor',
         ]);
 
-        return view('admin.verifications.show', ['product' => $product]);
+        return Inertia::render('Admin/Verifications/Show', [
+            'canVerify' => $request->user()->can('verify', $product),
+            'product' => [
+                'id' => $product->id,
+                'uuid' => $product->uuid,
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'price' => (float) $product->price,
+                'weight' => (int) $product->weight,
+                'unit' => $product->unit,
+                'description' => $product->description,
+                'category_name' => $product->category->name ?? '-',
+                'status' => [
+                    'value' => $product->status->value,
+                    'label' => $product->status->label(),
+                    'color' => $product->status->color(),
+                ],
+                'images' => $product->images->map(fn ($image): array => [
+                    'id' => $image->id,
+                    'url' => $image->url(),
+                ])->values()->all(),
+                'documents' => $product->documents->map(fn ($document): array => [
+                    'id' => $document->id,
+                    'type_label' => $document->type->label(),
+                    'file_url' => Storage::disk('public')->url($document->file_path),
+                ])->values()->all(),
+                'umkm_profile' => [
+                    'id' => $product->umkmProfile->id,
+                    'uuid' => $product->umkmProfile->uuid,
+                    'business_name' => $product->umkmProfile->business_name,
+                    'city' => $product->umkmProfile->city,
+                    'province' => $product->umkmProfile->province,
+                    'show_url' => route('admin.umkm.show', $product->umkmProfile),
+                    'documents' => $product->umkmProfile->documents->map(fn ($document): array => [
+                        'id' => $document->id,
+                        'type_label' => $document->type->label(),
+                        'file_url' => Storage::disk('public')->url($document->file_path),
+                        'status' => [
+                            'value' => $document->status->value,
+                            'label' => $document->status->label(),
+                            'color' => $document->status->color(),
+                        ],
+                    ])->values()->all(),
+                ],
+                'verifications' => $product->verifications->map(fn ($verification): array => [
+                    'id' => $verification->id,
+                    'action' => [
+                        'value' => $verification->action->value,
+                        'label' => $verification->action->label(),
+                        'color' => $verification->action->color(),
+                    ],
+                    'created_at_formatted' => $verification->created_at->translatedFormat('d M Y H:i'),
+                    'actor_name' => $verification->actor?->name ?? 'Sistem',
+                    'notes' => $verification->notes,
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function approve(VerificationDecisionRequest $request, Product $product): RedirectResponse

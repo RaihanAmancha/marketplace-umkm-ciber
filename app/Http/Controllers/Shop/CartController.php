@@ -11,19 +11,32 @@ use App\Services\CartService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use InvalidArgumentException;
 
 class CartController extends Controller
 {
     public function __construct(private readonly CartService $cartService) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $cart = $this->cartService->getOrCreateCart($request->user());
-        $cart->load('items.product.primaryImage', 'items.product.umkmProfile');
+        $cart->load('items.product.primaryImage', 'items.product.umkmProfile', 'items.product.category');
 
-        return view('shop.cart', ['cart' => $cart]);
+        return Inertia::render('Shop/Cart', [
+            'title' => 'Keranjang Belanja',
+            'cart' => [
+                'total_quantity' => $cart->totalQuantity(),
+                'subtotal' => $cart->subtotal(),
+                'items' => $cart->items->map(fn (CartItem $item): array => [
+                    'id' => $item->id,
+                    'quantity' => (int) $item->quantity,
+                    'subtotal' => (float) $item->subtotal(),
+                    'product' => $this->serializeProduct($item->product),
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

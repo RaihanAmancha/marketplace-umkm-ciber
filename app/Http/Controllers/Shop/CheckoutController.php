@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Shop;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Shop\CheckoutRequest;
+use App\Models\CartItem;
 use App\Services\CartService;
 use App\Services\CheckoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use InvalidArgumentException;
 
 class CheckoutController extends Controller
@@ -20,10 +22,10 @@ class CheckoutController extends Controller
         private readonly CheckoutService $checkoutService,
     ) {}
 
-    public function show(Request $request): View|RedirectResponse
+    public function show(Request $request): Response|RedirectResponse
     {
         $cart = $this->cartService->getOrCreateCart($request->user());
-        $cart->load('items.product.primaryImage', 'items.product.umkmProfile');
+        $cart->load('items.product.primaryImage', 'items.product.umkmProfile', 'items.product.category');
 
         if ($cart->items->isEmpty()) {
             return redirect()
@@ -31,7 +33,19 @@ class CheckoutController extends Controller
                 ->with('warning', 'Keranjang belanja Anda masih kosong.');
         }
 
-        return view('shop.checkout', ['cart' => $cart]);
+        return Inertia::render('Shop/Checkout', [
+            'title' => 'Checkout',
+            'cart' => [
+                'total_quantity' => $cart->totalQuantity(),
+                'subtotal' => $cart->subtotal(),
+                'items' => $cart->items->map(fn (CartItem $item): array => [
+                    'id' => $item->id,
+                    'quantity' => (int) $item->quantity,
+                    'subtotal' => (float) $item->subtotal(),
+                    'product' => $this->serializeProduct($item->product),
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function store(CheckoutRequest $request): RedirectResponse

@@ -14,17 +14,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ResetPasswordController extends Controller
 {
     public function __construct(private readonly AuditLogService $auditLog) {}
 
-    public function create(Request $request, string $token): View
+    public function create(Request $request, string $token): Response
     {
-        return view('auth.reset-password', [
+        return Inertia::render('Auth/ResetPassword', [
+            'title' => 'Reset Kata Sandi',
             'token' => $token,
-            'email' => $request->query('email'),
+            'email' => (string) $request->query('email', ''),
         ]);
     }
 

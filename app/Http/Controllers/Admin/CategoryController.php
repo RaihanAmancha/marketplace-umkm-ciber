@@ -10,29 +10,67 @@ use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CategoryController extends Controller
 {
-    public function index(): View
+    /**
+     * @var array<int, string>
+     */
+    private const AVAILABLE_ICONS = [
+        'squares-2x2',
+        'cake',
+        'shopping-bag',
+        'sparkles',
+        'heart',
+        'leaf',
+        'home',
+        'cube',
+        'star',
+    ];
+
+    public function index(): Response
     {
         $this->authorize('viewAny', Category::class);
 
-        return view('admin.categories.index', [
-            'categories' => Category::query()
-                ->with('parent')
-                ->withCount('products')
-                ->ordered()
-                ->paginate(20),
+        $categories = Category::query()
+            ->with('parent')
+            ->withCount('products')
+            ->ordered()
+            ->paginate(20)
+            ->through(fn (Category $category): array => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'slug' => $category->slug,
+                'icon' => $category->icon ?? 'squares-2x2',
+                'parent_name' => $category->parent?->name,
+                'products_count' => (int) $category->products_count,
+                'sort_order' => (int) $category->sort_order,
+                'is_active' => (bool) $category->is_active,
+                'edit_url' => route('admin.categories.edit', $category),
+                'destroy_url' => route('admin.categories.destroy', $category),
+            ]);
+
+        return Inertia::render('Admin/Categories/Index', [
+            'categories' => $categories,
         ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
         $this->authorize('create', Category::class);
 
-        return view('admin.categories.create', [
-            'parents' => Category::query()->whereNull('parent_id')->ordered()->get(),
+        return Inertia::render('Admin/Categories/Create', [
+            'parents' => Category::query()
+                ->whereNull('parent_id')
+                ->ordered()
+                ->get(['id', 'name'])
+                ->map(fn (Category $parent): array => [
+                    'id' => $parent->id,
+                    'name' => $parent->name,
+                ])->values()->all(),
+            'icons' => self::AVAILABLE_ICONS,
         ]);
     }
 
@@ -50,17 +88,31 @@ class CategoryController extends Controller
             ->with('success', 'Kategori berhasil dibuat.');
     }
 
-    public function edit(Category $category): View
+    public function edit(Category $category): Response
     {
         $this->authorize('update', $category);
 
-        return view('admin.categories.edit', [
-            'category' => $category,
+        return Inertia::render('Admin/Categories/Edit', [
+            'category' => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'slug' => $category->slug,
+                'parent_id' => $category->parent_id,
+                'description' => $category->description ?? '',
+                'icon' => $category->icon ?? 'squares-2x2',
+                'sort_order' => (int) $category->sort_order,
+                'is_active' => (bool) $category->is_active,
+            ],
             'parents' => Category::query()
                 ->whereNull('parent_id')
                 ->whereKeyNot($category->id)
                 ->ordered()
-                ->get(),
+                ->get(['id', 'name'])
+                ->map(fn (Category $parent): array => [
+                    'id' => $parent->id,
+                    'name' => $parent->name,
+                ])->values()->all(),
+            'icons' => self::AVAILABLE_ICONS,
         ]);
     }
 

@@ -9,15 +9,18 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Services\AuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class LoginController extends Controller
 {
     public function __construct(private readonly AuthService $authService) {}
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('auth.login');
+        return Inertia::render('Auth/Login', [
+            'title' => 'Masuk',
+        ]);
     }
 
     public function store(LoginRequest $request): RedirectResponse

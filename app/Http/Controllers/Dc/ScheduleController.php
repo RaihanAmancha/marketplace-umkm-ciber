@@ -20,7 +20,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ScheduleController extends Controller
 {
@@ -29,32 +30,67 @@ class ScheduleController extends Controller
         private readonly AuditLogService $auditLog,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $this->authorize('viewAny', DistributionSchedule::class);
 
         $status = ScheduleStatus::tryFrom($request->string('status')->toString());
 
-        return view('dc.schedules.index', [
-            'schedules' => DistributionSchedule::query()
-                ->with(['warehouse', 'creator'])
-                ->withCount('orders')
-                ->when($status, fn (Builder $query, ScheduleStatus $status) => $query->where('status', $status))
-                ->orderByDesc('scheduled_date')
-                ->paginate(15)
-                ->withQueryString(),
-            'statuses' => ScheduleStatus::cases(),
-            'activeStatus' => $status,
+        $schedules = DistributionSchedule::query()
+            ->with(['warehouse', 'creator'])
+            ->withCount('orders')
+            ->when($status, fn (Builder $query, ScheduleStatus $status) => $query->where('status', $status))
+            ->orderByDesc('scheduled_date')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (DistributionSchedule $schedule): array => [
+                'id' => $schedule->id,
+                'uuid' => $schedule->uuid,
+                'code' => $schedule->code,
+                'title' => $schedule->title,
+                'scheduled_date_formatted' => $schedule->scheduled_date?->translatedFormat('d M Y') ?? '-',
+                'destination' => $schedule->destination,
+                'orders_count' => (int) $schedule->orders_count,
+                'status' => [
+                    'value' => $schedule->status->value,
+                    'label' => $schedule->status->label(),
+                    'color' => $schedule->status->color(),
+                ],
+            ]);
+
+        return Inertia::render('Dc/Schedules/Index', [
+            'title' => 'Jadwal Distribusi',
+            'schedules' => $schedules,
+            'statuses' => collect(ScheduleStatus::cases())->map(fn (ScheduleStatus $case): array => [
+                'value' => $case->value,
+                'label' => $case->label(),
+            ])->values()->all(),
+            'activeStatus' => $status?->value ?? '',
         ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
         $this->authorize('create', DistributionSchedule::class);
 
-        return view('dc.schedules.create', [
-            'warehouses' => Warehouse::query()->active()->orderBy('name')->get(),
-            'assignableOrders' => $this->assignableOrders(),
+        return Inertia::render('Dc/Schedules/Create', [
+            'title' => 'Buat Jadwal Distribusi',
+            'warehouses' => Warehouse::query()
+                ->active()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Warehouse $warehouse): array => [
+                    'id' => $warehouse->id,
+                    'name' => $warehouse->name,
+                ])->values()->all(),
+            'assignableOrders' => $this->assignableOrders()
+                ->map(fn (Order $order): array => [
+                    'id' => $order->id,
+                    'uuid' => $order->uuid,
+                    'order_number' => $order->order_number,
+                    'recipient_name' => $order->recipient_name,
+                    'total' => (float) $order->total,
+                ])->values()->all(),
         ]);
     }
 
@@ -86,25 +122,92 @@ class ScheduleController extends Controller
             ->with('success', 'Jadwal distribusi '.$schedule->code.' berhasil dibuat.');
     }
 
-    public function show(DistributionSchedule $schedule): View
+    public function show(Request $request, DistributionSchedule $schedule): Response
     {
         $this->authorize('viewAny', DistributionSchedule::class);
 
         $schedule->load(['warehouse', 'creator', 'orders.user', 'orders.items']);
 
-        return view('dc.schedules.show', ['schedule' => $schedule]);
+        return Inertia::render('Dc/Schedules/Show', [
+            'title' => 'Jadwal '.$schedule->code,
+            'schedule' => [
+                'id' => $schedule->id,
+                'uuid' => $schedule->uuid,
+                'code' => $schedule->code,
+                'title' => $schedule->title,
+                'status' => [
+                    'value' => $schedule->status->value,
+                    'label' => $schedule->status->label(),
+                    'color' => $schedule->status->color(),
+                ],
+                'scheduled_date_formatted' => $schedule->scheduled_date?->translatedFormat('l, d F Y') ?? '-',
+                'warehouse_name' => $schedule->warehouse?->name ?? '-',
+                'destination' => $schedule->destination,
+                'driver_name' => $schedule->driver_name,
+                'vehicle_number' => $schedule->vehicle_number,
+                'creator_name' => $schedule->creator?->name ?? '-',
+                'notes' => $schedule->notes,
+                'can_update' => $request->user()->can('update', $schedule),
+                'can_delete' => $request->user()->can('delete', $schedule),
+                'orders' => $schedule->orders->map(fn (Order $order): array => [
+                    'id' => $order->id,
+                    'uuid' => $order->uuid,
+                    'order_number' => $order->order_number,
+                    'recipient_name' => $order->recipient_name,
+                    'recipient_phone' => $order->recipient_phone,
+                    'shipping_address' => $order->shipping_address,
+                    'total' => (float) $order->total,
+                    'status' => [
+                        'value' => $order->status->value,
+                        'label' => $order->status->label(),
+                        'color' => $order->status->color(),
+                    ],
+                ])->values()->all(),
+            ],
+            'statuses' => collect(ScheduleStatus::cases())->map(fn (ScheduleStatus $case): array => [
+                'value' => $case->value,
+                'label' => $case->label(),
+            ])->values()->all(),
+        ]);
     }
 
-    public function edit(DistributionSchedule $schedule): View
+    public function edit(DistributionSchedule $schedule): Response
     {
         $this->authorize('update', $schedule);
 
         $schedule->load('orders');
 
-        return view('dc.schedules.edit', [
-            'schedule' => $schedule,
-            'warehouses' => Warehouse::query()->active()->orderBy('name')->get(),
-            'assignableOrders' => $this->assignableOrders($schedule),
+        return Inertia::render('Dc/Schedules/Edit', [
+            'title' => 'Edit Jadwal Distribusi',
+            'schedule' => [
+                'id' => $schedule->id,
+                'uuid' => $schedule->uuid,
+                'code' => $schedule->code,
+                'title' => $schedule->title,
+                'warehouse_id' => $schedule->warehouse_id,
+                'scheduled_date' => $schedule->scheduled_date?->toDateString() ?? '',
+                'driver_name' => $schedule->driver_name ?? '',
+                'vehicle_number' => $schedule->vehicle_number ?? '',
+                'destination' => $schedule->destination ?? '',
+                'notes' => $schedule->notes ?? '',
+                'order_ids' => $schedule->orders->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+            ],
+            'warehouses' => Warehouse::query()
+                ->active()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Warehouse $warehouse): array => [
+                    'id' => $warehouse->id,
+                    'name' => $warehouse->name,
+                ])->values()->all(),
+            'assignableOrders' => $this->assignableOrders($schedule)
+                ->map(fn (Order $order): array => [
+                    'id' => $order->id,
+                    'uuid' => $order->uuid,
+                    'order_number' => $order->order_number,
+                    'recipient_name' => $order->recipient_name,
+                    'total' => (float) $order->total,
+                ])->values()->all(),
         ]);
     }
 

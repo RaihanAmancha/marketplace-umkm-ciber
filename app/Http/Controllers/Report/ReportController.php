@@ -13,7 +13,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,46 +25,48 @@ class ReportController extends Controller
         private readonly AuditLogService $auditLog,
     ) {}
 
-    public function index(): View
+    public function index(): InertiaResponse
     {
-        return view('reports.index');
+        return Inertia::render('Reports/Index', [
+            'title' => 'Laporan',
+        ]);
     }
 
-    public function sales(Request $request): View|Response
+    public function sales(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'sales', 'reports.sales');
+        return $this->respond($request, 'sales', 'Reports/Sales');
     }
 
-    public function financial(Request $request): View|Response
+    public function financial(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'financial', 'reports.financial');
+        return $this->respond($request, 'financial', 'Reports/Financial');
     }
 
-    public function warehouse(Request $request): View|Response
+    public function warehouse(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'warehouse', 'reports.warehouse');
+        return $this->respond($request, 'warehouse', 'Reports/Warehouse');
     }
 
-    public function distribution(Request $request): View|Response
+    public function distribution(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'distribution', 'reports.distribution');
+        return $this->respond($request, 'distribution', 'Reports/Distribution');
     }
 
-    public function verification(Request $request): View|Response
+    public function verification(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'verification', 'reports.verification');
+        return $this->respond($request, 'verification', 'Reports/Verification');
     }
 
-    public function umkm(Request $request): View|Response
+    public function umkm(Request $request): InertiaResponse|Response
     {
-        return $this->respond($request, 'umkm', 'reports.umkm');
+        return $this->respond($request, 'umkm', 'Reports/Umkm');
     }
 
     /**
      * Build the dataset and render the page, a PDF, or an Excel file
      * depending on the requested format.
      */
-    private function respond(Request $request, string $method, string $view): View|Response
+    private function respond(Request $request, string $method, string $page): InertiaResponse|Response
     {
         [$from, $until] = $this->period($request);
 
@@ -96,7 +99,31 @@ class ReportController extends Controller
             );
         }
 
-        return view($view, [...$data, 'from' => $from, 'until' => $until]);
+        return Inertia::render($page, [
+            'title' => $data['title'],
+            'routeName' => $request->route()?->getName(),
+            'from' => $from->toDateString(),
+            'until' => $until->toDateString(),
+            'summary' => collect($data['summary'])
+                ->map(fn (string $value, string $label): array => [
+                    'label' => $label,
+                    'value' => $value,
+                ])
+                ->values()
+                ->all(),
+            'headings' => $data['headings'],
+            'rows' => collect($data['exportRows'])
+                ->map(fn (array $row): array => collect($row)
+                    ->map(fn (mixed $cell): array => [
+                        'value' => $cell,
+                        'is_currency' => is_float($cell),
+                        'is_numeric' => is_int($cell) || is_float($cell),
+                    ])
+                    ->values()
+                    ->all())
+                ->values()
+                ->all(),
+        ]);
     }
 
     /**

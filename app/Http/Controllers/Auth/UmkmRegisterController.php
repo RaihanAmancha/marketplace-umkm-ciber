@@ -9,15 +9,18 @@ use App\Http\Requests\Auth\UmkmRegisterRequest;
 use App\Services\AuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class UmkmRegisterController extends Controller
 {
     public function __construct(private readonly AuthService $authService) {}
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('auth.register-umkm');
+        return Inertia::render('Auth/RegisterUmkm', [
+            'title' => 'Daftar UMKM',
+        ]);
     }
 
     public function store(UmkmRegisterRequest $request): RedirectResponse

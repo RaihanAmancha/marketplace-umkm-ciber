@@ -9,15 +9,18 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Services\AuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class RegisterController extends Controller
 {
     public function __construct(private readonly AuthService $authService) {}
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('auth.register');
+        return Inertia::render('Auth/Register', [
+            'title' => 'Daftar Pelanggan',
+        ]);
     }
 
     public function store(RegisterRequest $request): RedirectResponse

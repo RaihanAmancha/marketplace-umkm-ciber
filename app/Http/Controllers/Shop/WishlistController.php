@@ -9,18 +9,25 @@ use App\Models\Product;
 use App\Models\Wishlist;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WishlistController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
-        return view('shop.wishlist', [
-            'wishlists' => Wishlist::query()
-                ->where('user_id', $request->user()->id)
-                ->with(['product.primaryImage', 'product.images', 'product.category', 'product.umkmProfile'])
-                ->latest()
-                ->paginate(12),
+        $paginator = Wishlist::query()
+            ->where('user_id', $request->user()->id)
+            ->with(['product.primaryImage', 'product.images', 'product.category', 'product.umkmProfile'])
+            ->latest()
+            ->paginate(12);
+
+        return Inertia::render('Shop/Wishlist', [
+            'title' => 'Wishlist',
+            'wishlists' => $this->serializePaginator($paginator, fn (Wishlist $wishlist): array => [
+                'id' => $wishlist->id,
+                'product' => $this->serializeProduct($wishlist->product),
+            ]),
         ]);
     }
 

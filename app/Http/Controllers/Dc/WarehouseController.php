@@ -9,23 +9,37 @@ use App\Http\Requests\Dc\StoreWarehouseRequest;
 use App\Http\Requests\Dc\UpdateWarehouseRequest;
 use App\Models\Warehouse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WarehouseController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
-        return view('dc.warehouses.index', [
-            'warehouses' => Warehouse::query()
-                ->withCount('inventories')
-                ->orderBy('name')
-                ->paginate(15),
+        $warehouses = Warehouse::query()
+            ->withCount('inventories')
+            ->orderBy('name')
+            ->paginate(15)
+            ->through(fn (Warehouse $warehouse): array => [
+                'id' => $warehouse->id,
+                'code' => $warehouse->code,
+                'name' => $warehouse->name,
+                'address' => $warehouse->address,
+                'inventories_count' => (int) $warehouse->inventories_count,
+                'is_active' => (bool) $warehouse->is_active,
+            ]);
+
+        return Inertia::render('Dc/Warehouses/Index', [
+            'title' => 'Gudang',
+            'warehouses' => $warehouses,
         ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('dc.warehouses.create');
+        return Inertia::render('Dc/Warehouses/Create', [
+            'title' => 'Tambah Gudang',
+        ]);
     }
 
     public function store(StoreWarehouseRequest $request): RedirectResponse
@@ -40,9 +54,19 @@ class WarehouseController extends Controller
             ->with('success', 'Gudang berhasil ditambahkan.');
     }
 
-    public function edit(Warehouse $warehouse): View
+    public function edit(Warehouse $warehouse): Response
     {
-        return view('dc.warehouses.edit', ['warehouse' => $warehouse]);
+        return Inertia::render('Dc/Warehouses/Edit', [
+            'title' => 'Edit Gudang',
+            'warehouse' => [
+                'id' => $warehouse->id,
+                'code' => $warehouse->code,
+                'name' => $warehouse->name,
+                'address' => $warehouse->address ?? '',
+                'phone' => $warehouse->phone ?? '',
+                'is_active' => (bool) $warehouse->is_active,
+            ],
+        ]);
     }
 
     public function update(UpdateWarehouseRequest $request, Warehouse $warehouse): RedirectResponse

@@ -11,13 +11,14 @@ use App\Models\Wishlist;
 use App\Repositories\Contracts\ProductRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CatalogController extends Controller
 {
     public function __construct(private readonly ProductRepositoryInterface $products) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         // Katalog publik hanya menampilkan produk terbit, jadi hitungannya
         // harus ikut disaring agar angka pada filter kategori tidak menyesatkan.
@@ -26,22 +27,37 @@ class CatalogController extends Controller
             ->ordered()
             ->withCount(['products' => fn ($query) => $query->published()])
             ->get();
-        $activeCategory = $categories->firstWhere('slug', $request->string('kategori')->toString());
 
-        return view('shop.catalog', [
-            'products' => $this->products->paginateCatalog(
-                search: $request->string('q')->toString() ?: null,
-                categoryId: $activeCategory?->id,
-                sort: $request->string('urutkan')->toString() ?: null,
-            ),
-            'categories' => $categories,
-            'activeCategory' => $activeCategory,
-            'search' => $request->string('q')->toString(),
-            'sort' => $request->string('urutkan')->toString(),
+        $activeCategory = $categories->firstWhere('slug', $request->string('kategori')->toString());
+        $search = $request->string('q')->toString();
+        $sort = $request->string('urutkan')->toString();
+
+        $paginator = $this->products->paginateCatalog(
+            search: $search ?: null,
+            categoryId: $activeCategory?->id,
+            sort: $sort ?: null,
+        );
+
+        return Inertia::render('Shop/Catalog', [
+            'title' => $activeCategory ? $activeCategory->name : 'Katalog Produk',
+            'products' => $this->serializePaginator($paginator, fn (Product $product): array => $this->serializeProduct($product)),
+            'categories' => $categories->map(fn (Category $category): array => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'slug' => $category->slug,
+                'products_count' => (int) $category->products_count,
+            ])->values()->all(),
+            'activeCategory' => $activeCategory ? [
+                'id' => $activeCategory->id,
+                'name' => $activeCategory->name,
+                'slug' => $activeCategory->slug,
+            ] : null,
+            'search' => $search,
+            'sort' => $sort,
         ]);
     }
 
-    public function show(Request $request, Product $product): View
+    public function show(Request $request, Product $product): Response
     {
         abort_unless($product->isPublished(), 404);
 
@@ -54,16 +70,20 @@ class CatalogController extends Controller
                 ->where('product_id', $product->id)
                 ->exists();
 
-        return view('shop.product', [
-            'product' => $product,
+        return Inertia::render('Shop/Product', [
+            'title' => $product->name,
+            'product' => $this->serializeProduct($product, true),
             'inWishlist' => $inWishlist,
             'relatedProducts' => $this->products->query()
                 ->published()
                 ->where('category_id', $product->category_id)
                 ->whereKeyNot($product->id)
-                ->with(['primaryImage', 'images', 'umkmProfile'])
+                ->with(['primaryImage', 'images', 'category', 'umkmProfile'])
                 ->limit(4)
-                ->get(),
+                ->get()
+                ->map(fn (Product $related): array => $this->serializeProduct($related))
+                ->values()
+                ->all(),
         ]);
     }
 

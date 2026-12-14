@@ -25,3 +25,6 @@ composer.phar
 
 # Konfigurasi lokal alat bantu (tidak ikut repository)
 /.claude
+/.agents
+/.agent
+/skills-lock.json

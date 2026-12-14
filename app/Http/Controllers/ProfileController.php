@@ -9,15 +9,18 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ProfileController extends Controller
 {
     public function __construct(private readonly FileStorageService $files) {}
 
-    public function edit(Request $request): View
+    public function edit(Request $request): Response
     {
-        return view('profile.edit', ['user' => $request->user()]);
+        return Inertia::render('Profile/Edit', [
+            'title' => 'Profil Saya',
+        ]);
     }
 
     public function update(Request $request): RedirectResponse

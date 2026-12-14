@@ -13,31 +13,57 @@ use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class UserManagementController extends Controller
 {
     public function __construct(private readonly UserRepositoryInterface $users) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
+        $search = $request->string('q')->toString();
         $role = UserRole::tryFrom($request->string('role')->toString());
+        $authId = $request->user()->id;
 
-        return view('admin.users.index', [
-            'users' => $this->users->paginateByFilters(
-                search: $request->string('q')->toString() ?: null,
-                role: $role,
-            ),
-            'roles' => UserRole::cases(),
-            'activeRole' => $role,
-            'search' => $request->string('q')->toString(),
+        $users = $this->users->paginateByFilters(
+            search: $search ?: null,
+            role: $role,
+        )->through(fn (User $user): array => [
+            'id' => $user->id,
+            'uuid' => $user->uuid,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role_name' => $user->role->name ?? '-',
+            'last_login_ago' => $user->last_login_at?->diffForHumans() ?? 'Belum pernah',
+            'is_active' => (bool) $user->is_active,
+            'is_self' => $user->id === $authId,
+            'edit_url' => route('admin.users.edit', $user),
+            'toggle_active_url' => route('admin.users.toggle-active', $user),
+            'destroy_url' => route('admin.users.destroy', $user),
+        ]);
+
+        return Inertia::render('Admin/Users/Index', [
+            'users' => $users,
+            'roles' => collect(UserRole::cases())->map(fn (UserRole $r): array => [
+                'value' => $r->value,
+                'label' => $r->label(),
+            ])->values()->all(),
+            'filters' => [
+                'q' => $search,
+                'role' => $role?->value ?? '',
+            ],
         ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('admin.users.create', [
-            'roles' => Role::query()->orderBy('name')->get(),
+        return Inertia::render('Admin/Users/Create', [
+            'roles' => Role::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Role $role): array => [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                ])->values()->all(),
         ]);
     }
 
@@ -54,11 +80,23 @@ class UserManagementController extends Controller
             ->with('success', 'Pengguna berhasil ditambahkan.');
     }
 
-    public function edit(User $user): View
+    public function edit(User $user): Response
     {
-        return view('admin.users.edit', [
-            'user' => $user,
-            'roles' => Role::query()->orderBy('name')->get(),
+        return Inertia::render('Admin/Users/Edit', [
+            'user' => [
+                'id' => $user->id,
+                'uuid' => $user->uuid,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone ?? '',
+                'role_id' => $user->role_id,
+                'is_active' => (bool) $user->is_active,
+            ],
+            'roles' => Role::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Role $role): array => [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                ])->values()->all(),
         ]);
     }
 

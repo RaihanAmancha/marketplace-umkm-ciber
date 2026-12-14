@@ -2,7 +2,7 @@
 
 Progressive Web Application (PWA) untuk UMKM CIBER Kota Depok — menggabungkan **marketplace**, **distribution center / manajemen gudang**, **verifikasi produk**, **manajemen keuangan otomatis**, **pembayaran QRIS**, dan **sistem pelaporan** dalam satu aplikasi.
 
-Dibangun dengan **Laravel 12**, Blade + Tailwind CSS v4 + Alpine.js, arsitektur Repository Pattern + Service Layer.
+Dibangun dengan **Laravel 12**, **Inertia.js (`@inertiajs/react`) + React 19**, **Tailwind CSS v4**, **shadcn/ui (Base UI)**, dan **Motion (`motion/react`)**, dengan arsitektur **Repository Pattern + Service Layer**.
 
 ---
 
@@ -55,7 +55,7 @@ php artisan serve
 ### Menjalankan dengan Laravel Herd (Windows/Mac)
 
 ```bash
-cd C:\Users\raiha\ciber-dc
+cd marketplace-umkm-ciber
 herd link ciber-dc
 ```
 
@@ -89,7 +89,7 @@ Perintah `orders:expire-overdue` berjalan tiap 15 menit untuk membatalkan pesana
 php artisan test
 ```
 
-40 pengujian (unit + feature) mencakup autentikasi, RBAC, alur verifikasi produk, checkout, dan rantai otomasi verifikasi pembayaran.
+45 pengujian (186 assertions, unit + feature) mencakup autentikasi, RBAC, alur verifikasi produk, checkout, dan rantai otomasi verifikasi pembayaran.
 
 ## Arsitektur
 

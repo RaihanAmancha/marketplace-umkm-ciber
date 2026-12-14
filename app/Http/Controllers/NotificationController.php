@@ -6,16 +6,27 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class NotificationController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
-        return view('notifications.index', [
-            'notifications' => $request->user()
-                ->notifications()
-                ->paginate(15),
+        $paginator = $request->user()
+            ->notifications()
+            ->paginate(15);
+
+        return Inertia::render('Notifications/Index', [
+            'title' => 'Notifikasi',
+            'notificationsList' => $this->serializePaginator($paginator, fn ($notification): array => [
+                'id' => $notification->id,
+                'title' => data_get($notification->data, 'title'),
+                'message' => data_get($notification->data, 'message'),
+                'icon' => data_get($notification->data, 'icon', 'bell'),
+                'read_at' => $notification->read_at?->toIso8601String(),
+                'time_ago' => $notification->created_at->diffForHumans(),
+            ]),
         ]);
     }
 

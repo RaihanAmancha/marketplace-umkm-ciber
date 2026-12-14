@@ -11,7 +11,8 @@ use App\Repositories\Contracts\ProductRepositoryInterface;
 use App\Services\ProductVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ProductManagementController extends Controller
 {
@@ -20,22 +21,46 @@ class ProductManagementController extends Controller
         private readonly ProductVerificationService $verificationService,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
+        $search = $request->string('q')->toString();
         $status = ProductStatus::tryFrom($request->string('status')->toString());
 
-        return view('admin.products.index', [
-            'products' => $this->products->paginateByFilters(
-                search: $request->string('q')->toString() ?: null,
-                status: $status,
-            ),
-            'statuses' => ProductStatus::cases(),
-            'activeStatus' => $status,
-            'search' => $request->string('q')->toString(),
+        $products = $this->products->paginateByFilters(
+            search: $search ?: null,
+            status: $status,
+        )->through(fn (Product $product): array => [
+            'id' => $product->id,
+            'uuid' => $product->uuid,
+            'name' => $product->name,
+            'sku' => $product->sku,
+            'primary_image_url' => $product->primaryImageUrl(),
+            'umkm_name' => $product->umkmProfile->business_name ?? '-',
+            'price' => (float) $product->price,
+            'stock' => (int) $product->stock,
+            'is_featured' => (bool) $product->is_featured,
+            'status' => [
+                'value' => $product->status->value,
+                'label' => $product->status->label(),
+                'color' => $product->status->color(),
+            ],
+            'show_url' => route('admin.products.show', $product),
+        ]);
+
+        return Inertia::render('Admin/Products/Index', [
+            'products' => $products,
+            'statuses' => collect(ProductStatus::cases())->map(fn (ProductStatus $s): array => [
+                'value' => $s->value,
+                'label' => $s->label(),
+            ])->values()->all(),
+            'filters' => [
+                'q' => $search,
+                'status' => $status?->value ?? '',
+            ],
         ]);
     }
 
-    public function show(Product $product): View
+    public function show(Request $request, Product $product): Response
     {
         $product->load([
             'umkmProfile.user',
@@ -46,7 +71,52 @@ class ProductManagementController extends Controller
             'inventories.warehouse',
         ]);
 
-        return view('admin.products.show', ['product' => $product]);
+        return Inertia::render('Admin/Products/Show', [
+            'canPublish' => $request->user()->can('publish', $product),
+            'canUnpublish' => $request->user()->can('unpublish', $product),
+            'product' => [
+                'id' => $product->id,
+                'uuid' => $product->uuid,
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'category_name' => $product->category->name ?? '-',
+                'umkm_name' => $product->umkmProfile->business_name ?? '-',
+                'price' => (float) $product->price,
+                'stock' => (int) $product->stock,
+                'unit' => $product->unit,
+                'views_count' => (int) $product->views_count,
+                'published_at_formatted' => $product->published_at?->translatedFormat('d M Y') ?? '-',
+                'description' => $product->description,
+                'is_published' => $product->isPublished(),
+                'is_featured' => (bool) $product->is_featured,
+                'status' => [
+                    'value' => $product->status->value,
+                    'label' => $product->status->label(),
+                    'color' => $product->status->color(),
+                ],
+                'images' => $product->images->map(fn ($image): array => [
+                    'id' => $image->id,
+                    'url' => $image->url(),
+                ])->values()->all(),
+                'inventories' => $product->inventories->map(fn ($inventory): array => [
+                    'id' => $inventory->id,
+                    'warehouse_name' => $inventory->warehouse->name ?? '-',
+                    'rack_location' => $inventory->rack_location,
+                    'quantity' => (int) $inventory->quantity,
+                ])->values()->all(),
+                'verifications' => $product->verifications->map(fn ($verification): array => [
+                    'id' => $verification->id,
+                    'action' => [
+                        'value' => $verification->action->value,
+                        'label' => $verification->action->label(),
+                        'color' => $verification->action->color(),
+                    ],
+                    'created_at_formatted' => $verification->created_at->translatedFormat('d M Y H:i'),
+                    'actor_name' => $verification->actor?->name ?? 'Sistem',
+                    'notes' => $verification->notes,
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function publish(Request $request, Product $product): RedirectResponse

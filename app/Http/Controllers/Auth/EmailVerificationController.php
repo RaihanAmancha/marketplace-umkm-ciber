@@ -9,15 +9,18 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class EmailVerificationController extends Controller
 {
-    public function notice(Request $request): RedirectResponse|View
+    public function notice(Request $request): RedirectResponse|Response
     {
         return $request->user()->hasVerifiedEmail()
             ? redirect()->route('dashboard')
-            : view('auth.verify-email');
+            : Inertia::render('Auth/VerifyEmail', [
+                'title' => 'Verifikasi Email',
+            ]);
     }
 
     public function verify(EmailVerificationRequest $request): RedirectResponse
